@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width,initial-scale=1" />
+		<title>Minimal Pixel Editor</title>
+		<style>
+			:root {
+				--ui-gap: 10px;
+				--ui-bg: #121212;
+				--panel: #f6f6f6;
+				--muted: #666;
+			}
+			body {
+				font-family: Inter, system-ui, Segoe UI, Roboto, Arial;
+				margin: 0;
+				background: #fff;
+				color: #111;
+				display: flex;
+				min-height: 100vh;
+			}
+			.sidebar {
+				width: 320px;
+				padding: 18px;
+				border-right: 1px solid #eee;
+				box-sizing: border-box;
+			}
+			main {
+				flex: 1;
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				justify-content: flex-start;
+				padding: 18px;
+				gap: 10px;
+			}
+			h1 {
+				font-size: 16px;
+				margin: 0 0 8px 0;
+			}
+			label {
+				display: block;
+				font-size: 12px;
+				color: var(--muted);
+				margin-bottom: 6px;
+			}
+			input[type="number"],
+			select,
+			input[type="text"] {
+				width: 100%;
+				padding: 8px;
+				border: 1px solid #ddd;
+				border-radius: 6px;
+				box-sizing: border-box;
+			}
+			button {
+				padding: 8px 10px;
+				border-radius: 6px;
+				border: 1px solid #ccc;
+				background: #f7f7f7;
+				cursor: pointer;
+			}
+			.row {
+				display: flex;
+				gap: 8px;
+				align-items: center;
+			}
+			.palette {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 6px;
+				margin-top: 8px;
+			}
+			.sw {
+				width: 28px;
+				height: 20px;
+				border-radius: 4px;
+				border: 1px solid #999;
+				cursor: pointer;
+				box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.03);
+			}
+			.recent {
+				display: flex;
+				gap: 6px;
+				margin-top: 8px;
+			}
+			.controls {
+				display: grid;
+				gap: 10px;
+				margin-top: 14px;
+			}
+			.canvas-wrap {
+				border: 1px solid #ddd;
+				background: #fff;
+				overflow: auto;
+				max-width: 100%;
+				max-height: 78vh;
+				padding: 12px;
+			}
+			canvas {
+				image-rendering: pixelated;
+				background: transparent;
+				display: block;
+			}
+			.small {
+				font-size: 12px;
+				color: var(--muted);
+			}
+			.picker {
+				display: grid;
+				grid-template-columns: 1fr 1fr;
+				gap: 8px;
+			}
+			.preview {
+				margin-top: 10px;
+				border: 1px solid #ddd;
+				padding: 6px;
+				display: inline-block;
+			}
+			.footer {
+				display: flex;
+				gap: 12px;
+				align-items: center;
+				margin-top: 8px;
+			}
+			.muted {
+				color: var(--muted);
+				font-size: 12px;
+			}
+			/* Modal */
+			#setup {
+				position: fixed;
+				inset: 0;
+				background: rgba(0, 0, 0, 0.45);
+				display: flex;
+				align-items: center;
+				justify-content: center;
+			}
+			#setup .box {
+				background: white;
+				padding: 20px;
+				border-radius: 10px;
+				min-width: 320px;
+			}
+		</style>
+	</head>
+	<body>
+		<div id="setup">
+			<div class="box">
+				<h2 style="margin: 0 0 8px 0">New drawing</h2>
+				<label>Width (px)</label>
+				<input id="initW" type="number" min="1" max="1024" value="32" />
+				<label style="margin-top: 8px">Height (px)</label>
+				<input id="initH" type="number" min="1" max="1024" value="32" />
+				<div
+					style="
+						display: flex;
+						gap: 10px;
+						margin-top: 12px;
+						justify-content: flex-end;
+					"
+				>
+					<button id="startBtn">Start</button>
+				</div>
+			</div>
+		</div>
+
+		<div class="sidebar" aria-label="controls">
+			<h1>Pixel editor — minimal</h1>
+			<div class="controls">
+				<div>
+					<label>Brush size</label>
+					<select id="brushSize">
+						<option>1</option>
+						<option>2</option>
+						<option>3</option>
+						<option>4</option>
+						<option>5</option>
+						<option>8</option>
+					</select>
+				</div>
+
+				<div>
+					<label>Zoom</label>
+					<div class="row">
+						<input id="zoomRange" type="range" min="4" max="48" value="16" />
+						<div class="small" id="zoomLabel">16x</div>
+					</div>
+				</div>
+
+				<div>
+					<label>Palette</label>
+					<div class="palette" id="palette"></div>
+					<div class="small" style="margin-top: 6px">Recent</div>
+					<div class="recent" id="recent"></div>
+				</div>
+
+				<div>
+					<label>Colour picker (HEX / RGB)</label>
+					<div class="picker">
+						<input id="hex" type="text" placeholder="#RRGGBB" />
+						<div style="display: grid; gap: 6px">
+							<input id="r" type="number" min="0" max="255" placeholder="R" />
+							<input id="g" type="number" min="0" max="255" placeholder="G" />
+							<input id="b" type="number" min="0" max="255" placeholder="B" />
+						</div>
+					</div>
+					<div style="display: flex; gap: 8px; margin-top: 8px">
+						<button id="setColorBtn">Set</button>
+						<div
+							style="width: 34px; height: 34px; border: 1px solid #ccc"
+							id="swatch"
+						></div>
+					</div>
+				</div>
+
+				<div>
+					<label>Export</label>
+					<div class="row">
+						<button id="downloadBtn">Download BMP</button>
+						<button id="updatePreview">Update preview</button>
+					</div>
+					<div class="small" style="margin-top: 8px">
+						Right-click the preview below → Save as
+					</div>
+					<div class="preview" id="previewWrap">
+						<img
+							id="bmpPreview"
+							style="max-width: 200px; display: block"
+							alt="BMP preview (right click → save as)"
+						/>
+					</div>
+				</div>
+			</div>
+
+			<div style="margin-top: 14px" class="muted">
+				Clean. Minimal. Functional. No nonsense.
+			</div>
+		</div>
+
+		<main>
+			<div class="canvas-wrap" id="canvasWrap">
+				<canvas id="gfx"></canvas>
+			</div>
+			<div class="footer">
+				<div class="small">
+					Click/drag to paint. No eraser (paint transparent?) — not included.
+				</div>
+			</div>
+		</main>
+
+		<script>
+			/* Minimal pixel editor implementation
+   - Maintains an RGB buffer (width*height*3)
+   - Renders to canvas scaled by 'scale' (zoom)
+   - Exports 24-bit BMP (uncompressed) as Blob
+*/
+
+			// UI references
+			const setup = document.getElementById("setup");
+			const initW = document.getElementById("initW");
+			const initH = document.getElementById("initH");
+			const startBtn = document.getElementById("startBtn");
+			const canvas = document.getElementById("gfx");
+			const wrap = document.getElementById("canvasWrap");
+			const brushSizeSel = document.getElementById("brushSize");
+			const zoomRange = document.getElementById("zoomRange");
+			const zoomLabel = document.getElementById("zoomLabel");
+			const paletteDiv = document.getElementById("palette");
+			const recentDiv = document.getElementById("recent");
+			const hexInput = document.getElementById("hex");
+			const rInput = document.getElementById("r");
+			const gInput = document.getElementById("g");
+			const bInput = document.getElementById("b");
+			const setColorBtn = document.getElementById("setColorBtn");
+			const swatch = document.getElementById("swatch");
+			const downloadBtn = document.getElementById("downloadBtn");
+			const updatePreviewBtn = document.getElementById("updatePreview");
+			const bmpPreview = document.getElementById("bmpPreview");
+
+			let W = 32,
+				H = 32;
+			let scale = parseInt(zoomRange.value, 10);
+			let brushSize = parseInt(brushSizeSel.value, 10);
+			let ctx = canvas.getContext("2d");
+			let pixels; // Uint8Array length W*H*3
+			let drawing = false;
+			let currentColor = { r: 0, g: 0, b: 0 };
+			let recent = []; // last 3 colours as hex strings
+			const basicPalette = [
+				"#000000",
+				"#ffffff",
+				"#ff0000",
+				"#00ff00",
+				"#0000ff",
+				"#ffff00",
+				"#ff00ff",
+				"#00ffff",
+				"#808080",
+				"#c0c0c0",
+				"#800000",
+				"#808000",
+				"#008000",
+				"#800080",
+				"#008080",
+			];
+
+			// Helpers
+			function clamp(v, a, b) {
+				return Math.max(a, Math.min(b, v));
+			}
+			function rgbToHex(r, g, b) {
+				return (
+					"#" + [r, g, b].map((x) => x.toString(16).padStart(2, "0")).join("")
+				);
+			}
+			function hexToRgb(hex) {
+				if (!hex) return null;
+				hex = hex.replace("#", "");
+				if (hex.length === 3)
+					hex = hex
+						.split("")
+						.map((c) => c + c)
+						.join("");
+				if (!/^[0-9a-fA-F]{6}$/.test(hex)) return null;
+				return {
+					r: parseInt(hex.slice(0, 2), 16),
+					g: parseInt(hex.slice(2, 4), 16),
+					b: parseInt(hex.slice(4, 6), 16),
+				};
+			}
+			function setCurrentColorFromHex(hex) {
+				const c = hexToRgb(hex);
+				if (!c) return false;
+				currentColor = c;
+				rInput.value = c.r;
+				gInput.value = c.g;
+				bInput.value = c.b;
+				hexInput.value = rgbToHex(c.r, c.g, c.b);
+				swatch.style.background = rgbToHex(c.r, c.g, c.b);
+				addRecent(rgbToHex(c.r, c.g, c.b));
+				return true;
+			}
+			function addRecent(hex) {
+				recent = recent.filter((x) => x !== hex);
+				recent.unshift(hex);
+				if (recent.length > 3) recent.length = 3;
+				renderRecent();
+			}
+			function renderPalette() {
+				paletteDiv.innerHTML = "";
+				basicPalette.forEach((hex) => {
+					const el = document.createElement("div");
+					el.className = "sw";
+					el.style.background = hex;
+					el.title = hex;
+					el.addEventListener("click", () => setCurrentColorFromHex(hex));
+					paletteDiv.appendChild(el);
+				});
+			}
+			function renderRecent() {
+				recentDiv.innerHTML = "";
+				recent.forEach((hex) => {
+					const el = document.createElement("div");
+					el.className = "sw";
+					el.style.background = hex;
+					el.title = hex;
+					el.addEventListener("click", () => setCurrentColorFromHex(hex));
+					recentDiv.appendChild(el);
+				});
+			}
+
+			// Init buffer
+			function initBuffer(w, h) {
+				W = w;
+				H = h;
+				pixels = new Uint8ClampedArray(W * H * 3);
+				// default white background
+				for (let i = 0; i < W * H; i++) {
+					pixels[i * 3 + 0] = 255;
+					pixels[i * 3 + 1] = 255;
+					pixels[i * 3 + 2] = 255;
+				}
+			}
+
+			// Render to canvas using current scale
+			function render(grid) {
+				canvas.width = W * scale;
+				canvas.height = H * scale;
+				canvas.style.width = W * scale + "px";
+				canvas.style.height = H * scale + "px";
+				// draw pixel by pixel
+				const imageData = ctx.createImageData(canvas.width, canvas.height);
+				const out = imageData.data;
+				for (let y = 0; y < H; y++) {
+					for (let x = 0; x < W; x++) {
+						const idx = (y * W + x) * 3;
+						const r = pixels[idx],
+							g = pixels[idx + 1],
+							b = pixels[idx + 2];
+						// fill a scale*scale block
+						for (let sy = 0; sy < scale; sy++) {
+							for (let sx = 0; sx < scale; sx++) {
+								const px =
+									((y * scale + sy) * canvas.width + (x * scale + sx)) * 4;
+								out[px + 0] = r;
+								out[px + 1] = g;
+								out[px + 2] = b;
+								out[px + 3] = 255;
+							}
+						}
+					}
+				}
+				// optional grid
+				if (grid) {
+					console.log("grid");
+
+					for (let y = 0; y <= H; y++) {
+						for (let x = 0; x < canvas.width; x++) {
+							const px = (y * scale * canvas.width + x) * 4;
+							out[px + 0] = 200;
+							out[px + 1] = 200;
+							out[px + 2] = 200;
+							out[px + 3] = 255;
+						}
+					}
+
+					for (let x = 0; x <= W; x++) {
+						for (let y = 0; y < canvas.height; y++) {
+							const px = (y * canvas.width + x * scale) * 4;
+							out[px + 0] = 200;
+							out[px + 1] = 200;
+							out[px + 2] = 200;
+							out[px + 3] = 255;
+						}
+					}
+				}
+
+				ctx.putImageData(imageData, 0, 0);
+			}
+
+			// Set a pixel (clamped)
+			function setPixel(x, y, r, g, b) {
+				if (x < 0 || x >= W || y < 0 || y >= H) return;
+				const i = (y * W + x) * 3;
+				pixels[i] = r;
+				pixels[i + 1] = g;
+				pixels[i + 2] = b;
+			}
+
+			// Paint using brush size (square)
+			function paintAt(px, py) {
+				const half = Math.floor(brushSize / 2);
+				for (let oy = -half; oy < half + (brushSize % 2 ? 1 : 0); oy++) {
+					for (let ox = -half; ox < half + (brushSize % 2 ? 1 : 0); ox++) {
+						setPixel(
+							px + ox,
+							py + oy,
+							currentColor.r,
+							currentColor.g,
+							currentColor.b,
+						);
+					}
+				}
+				render(true);
+			}
+
+			// Mouse events
+			function clientToPixel(evt) {
+				const rect = canvas.getBoundingClientRect();
+				const cx = evt.clientX - rect.left;
+				const cy = evt.clientY - rect.top;
+				const px = Math.floor(cx / scale);
+				const py = Math.floor(cy / scale);
+				return { px, py };
+			}
+
+			canvas.addEventListener("mousedown", (e) => {
+				if (e.button !== 0) return;
+				drawing = true;
+				const { px, py } = clientToPixel(e);
+				paintAt(px, py);
+			});
+			window.addEventListener("mouseup", () => (drawing = false));
+			canvas.addEventListener("mousemove", (e) => {
+				if (!drawing) return;
+				const { px, py } = clientToPixel(e);
+				paintAt(px, py);
+			});
+
+			// UI bindings
+			zoomRange.addEventListener("input", () => {
+				scale = parseInt(zoomRange.value, 10);
+				zoomLabel.textContent = scale + "x";
+				render(true);
+			});
+			brushSizeSel.addEventListener(
+				"change",
+				() => (brushSize = parseInt(brushSizeSel.value, 10)),
+			);
+
+			setColorBtn.addEventListener("click", () => {
+				const rh = parseInt(rInput.value || 0, 10),
+					gh = parseInt(gInput.value || 0, 10),
+					bh = parseInt(bInput.value || 0, 10);
+				const r = clamp(isNaN(rh) ? 0 : rh, 0, 255);
+				const g = clamp(isNaN(gh) ? 0 : gh, 0, 255);
+				const b = clamp(isNaN(bh) ? 0 : bh, 0, 255);
+				currentColor = { r, g, b };
+				hexInput.value = rgbToHex(r, g, b);
+				swatch.style.background = hexInput.value;
+				addRecent(hexInput.value);
+			});
+
+			hexInput.addEventListener("change", () => {
+				setCurrentColorFromHex(hexInput.value);
+			});
+
+			// Export BMP: 24-bit uncompressed, bottom-up BGR, row padded to 4 bytes
+			function buildBMPBlob() {
+				// BMP requires rows padded to multiple of 4 bytes
+				const rowSize = Math.ceil((24 * W) / 32) * 4; // bytes per row
+				const pixelArraySize = rowSize * H;
+				const fileHeaderSize = 14;
+				const infoHeaderSize = 40;
+				const offset = fileHeaderSize + infoHeaderSize;
+				const fileSize = offset + pixelArraySize;
+
+				const buffer = new ArrayBuffer(fileSize);
+				const dv = new DataView(buffer);
+				let p = 0;
+				// BITMAPFILEHEADER
+				dv.setUint8(p++, 0x42); // 'B'
+				dv.setUint8(p++, 0x4d); // 'M'
+				dv.setUint32(p, fileSize, true);
+				p += 4;
+				dv.setUint16(p, 0, true);
+				p += 2; // reserved1
+				dv.setUint16(p, 0, true);
+				p += 2; // reserved2
+				dv.setUint32(p, offset, true);
+				p += 4;
+
+				// BITMAPINFOHEADER
+				dv.setUint32(p, infoHeaderSize, true);
+				p += 4;
+				dv.setInt32(p, W, true);
+				p += 4;
+				dv.setInt32(p, H, true);
+				p += 4;
+				dv.setUint16(p, 1, true);
+				p += 2; // planes
+				dv.setUint16(p, 24, true);
+				p += 2; // bits per pixel
+				dv.setUint32(p, 0, true);
+				p += 4; // compression (BI_RGB)
+				dv.setUint32(p, pixelArraySize, true);
+				p += 4; // image size
+				dv.setInt32(p, 2835, true);
+				p += 4; // x pixels per meter (~72 DPI)
+				dv.setInt32(p, 2835, true);
+				p += 4; // y pixels per meter
+				dv.setUint32(p, 0, true);
+				p += 4; // colors used
+				dv.setUint32(p, 0, true);
+				p += 4; // important colors
+
+				// Pixel data: bottom-up
+				const pixelDataOffset = offset;
+				p = pixelDataOffset;
+				const padding = rowSize - W * 3;
+				for (let row = H - 1; row >= 0; row--) {
+					for (let x = 0; x < W; x++) {
+						const i = (row * W + x) * 3;
+						// BMP uses B G R
+						dv.setUint8(p++, pixels[i + 2]); // B
+						dv.setUint8(p++, pixels[i + 1]); // G
+						dv.setUint8(p++, pixels[i + 0]); // R
+					}
+					// padding
+					for (let k = 0; k < padding; k++) dv.setUint8(p++, 0);
+				}
+
+				return new Blob([buffer], { type: "image/bmp" });
+			}
+
+			downloadBtn.addEventListener("click", () => {
+				const blob = buildBMPBlob();
+				const url = URL.createObjectURL(blob);
+				const a = document.createElement("a");
+				a.href = url;
+				a.download = "pixel-art.bmp";
+				document.body.appendChild(a);
+				a.click();
+				a.remove();
+				setTimeout(() => URL.revokeObjectURL(url), 15000);
+			});
+
+			// Also update preview image so user can right-click -> Save as
+			function updatePreview() {
+				const blob = buildBMPBlob();
+				const url = URL.createObjectURL(blob);
+				bmpPreview.src = url;
+				// revoke previous after a while? keep for user; revoke on next update
+				if (bmpPreview._lastUrl) URL.revokeObjectURL(bmpPreview._lastUrl);
+				bmpPreview._lastUrl = url;
+			}
+			updatePreviewBtn.addEventListener("click", updatePreview);
+
+			// Setup start
+			startBtn.addEventListener("click", () => {
+				const w = clamp(parseInt(initW.value || 32, 10), 1, 1024);
+				const h = clamp(parseInt(initH.value || 32, 10), 1, 1024);
+				initBuffer(w, h);
+				setup.style.display = "none";
+				renderPalette();
+				renderRecent();
+				render(true);
+				setCurrentColorFromHex("#000000"); // default black
+				updatePreview();
+			});
+
+			// Initialize UI defaults
+			renderPalette();
+			renderRecent();
+			zoomLabel.textContent = scale + "x";
+			hexInput.value = "#000000";
+			rInput.value = "0";
+			gInput.value = "0";
+			bInput.value = "0";
+			swatch.style.background = "#000000";
+
+			// Optional: keyboard shortcuts for zoom +/- and download (basic)
+			window.addEventListener("keydown", (e) => {
+				if (e.key === "+" || e.key === "=") {
+					zoomRange.value = Math.min(
+						parseInt(zoomRange.value) + 4,
+						parseInt(zoomRange.max),
+					);
+					zoomRange.dispatchEvent(new Event("input"));
+				}
+				if (e.key === "-") {
+					zoomRange.value = Math.max(
+						parseInt(zoomRange.value) - 4,
+						parseInt(zoomRange.min),
+					);
+					zoomRange.dispatchEvent(new Event("input"));
+				}
+				if (e.key.toLowerCase() === "s" && (e.ctrlKey || e.metaKey)) {
+					e.preventDefault();
+					downloadBtn.click();
+				}
+			});
+		</script>
+	</body>
+</html>
